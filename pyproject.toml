@@ -1,7 +1,12 @@
 [project]
-name = "shopee"
+name = "shopee-bot"
 version = "0.1.0"
-description = "Add your description here"
+description = "Bot que coleta ofertas da Shopee Affiliate API e posta em um canal do Telegram"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "requests>=2.31",
+    "python-dotenv>=1.0",
+    "loguru>=0.7",
+    "rich>=13.7",
+]
