@@ -23,16 +23,16 @@ def gerar_authorization_header(app_id: str, secret: str, payload: str) -> str:
     signature = hashlib.sha256(base.encode("utf-8")).hexdigest()
     return f"SHA256 Credential={app_id}, Timestamp={timestamp}, Signature={signature}"
 
-
-def testar_conexao(app_id: str, secret: str) -> None:
-    query = "{ shopeeOfferV2(limit: 1) { nodes { offerName } } }"
-    payload = json.dumps({"query": query}, separators=(",", ":"))
+def executar_query(query: str, variables: dict | None = None) -> dict:
+    body = {"query": query}
+    if variables:
+        body["variables"] = variables
+    payload = json.dumps(body, separators=(",", ":"))
 
     headers = {
         "Content-Type": "application/json",
-        "Authorization": gerar_authorization_header(app_id, secret, payload),
+        "Authorization": gerar_authorization_header(APP_ID, SECRET, payload),
     }
-
     response = requests.post(ENDPOINT, data=payload, headers=headers, timeout=30)
     response.raise_for_status()
     resultado = response.json()
@@ -40,15 +40,17 @@ def testar_conexao(app_id: str, secret: str) -> None:
     if "errors" in resultado:
         erro = resultado["errors"][0]
         codigo = erro.get("extensions", {}).get("code")
-        print(f"---Conexão falhou: [{codigo}] {erro.get('message')}")
-        return
+        raise RuntimeError(f"[{codigo}] {erro.get('message')}")
 
-    print("Conexão OK — credenciais e assinatura válidas.")
-    print(resultado["data"])
+    return resultado["data"]
+
+def testar_conexao() -> None:
+    data = executar_query("{ shopeeOfferV2(limit: 1) { nodes { offerName } } }")
+    print("Conexão OK:", data)
 
 # MAIN #
 def main() -> None:
-    testar_conexao(APP_ID, SECRET)
+    testar_conexao()
 
 if __name__ == '__main__':
     main()
