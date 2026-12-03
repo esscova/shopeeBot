@@ -9,48 +9,155 @@ from dotenv import load_dotenv
 
 # CONFIGURAÇÕES #
 load_dotenv()
+
 ENDPOINT = "https://open-api.affiliate.shopee.com.br/graphql"
-APP_ID = os.environ.get('SHOPEE_APP_ID')
-SECRET = os.environ.get('SHOPEE_SECRET')
+APP_ID = os.environ.get("SHOPEE_APP_ID")
+SECRET = os.environ.get("SHOPEE_SECRET")
+
 
 if not APP_ID or not SECRET:
-    raise RuntimeError('credenciais não encontradas no .env')
+    raise RuntimeError("Credenciais não encontradas no .env")
 
-# AUXILIARES #
+# AUTENTICAÇÃO #
 def gerar_authorization_header(app_id: str, secret: str, payload: str) -> str:
     timestamp = int(time.time())
     base = f"{app_id}{timestamp}{payload}{secret}"
     signature = hashlib.sha256(base.encode("utf-8")).hexdigest()
-    return f"SHA256 Credential={app_id}, Timestamp={timestamp}, Signature={signature}"
 
+    return (
+        f"SHA256 Credential={app_id}, "
+        f"Timestamp={timestamp}, "
+        f"Signature={signature}"
+    )
+
+# CLIENTE GRAPHQL #
 def executar_query(query: str, variables: dict | None = None) -> dict:
     body = {"query": query}
     if variables:
         body["variables"] = variables
-    payload = json.dumps(body, separators=(",", ":"))
 
+    payload = json.dumps(body, separators=(",", ":"))
     headers = {
         "Content-Type": "application/json",
-        "Authorization": gerar_authorization_header(APP_ID, SECRET, payload),
+        "Authorization": gerar_authorization_header(
+            APP_ID,
+            SECRET,
+            payload,
+        ),
     }
-    response = requests.post(ENDPOINT, data=payload, headers=headers, timeout=30)
+
+    response = requests.post(
+        ENDPOINT,
+        data=payload,
+        headers=headers,
+        timeout=30,
+    )
+
     response.raise_for_status()
+
     resultado = response.json()
 
-    if "errors" in resultado:
-        erro = resultado["errors"][0]
-        codigo = erro.get("extensions", {}).get("code")
-        raise RuntimeError(f"[{codigo}] {erro.get('message')}")
+    if resultado.get("errors"):
+        erros = resultado["errors"]
+
+        mensagens = [
+            erro.get("message", "Erro GraphQL desconhecido")
+            for erro in erros
+        ]
+
+        raise RuntimeError(
+            "Erro GraphQL: " + "; ".join(mensagens)
+        )
+
+    if "data" not in resultado:
+        raise RuntimeError("Resposta da API não contém dados.")
 
     return resultado["data"]
 
+
+# OPERAÇÕES #
 def testar_conexao() -> None:
-    data = executar_query("{ shopeeOfferV2(limit: 1) { nodes { offerName } } }")
-    print("Conexão OK:", data)
+
+    query = """
+    {
+        shopeeOfferV2(limit: 1) {
+            nodes {
+                offerName
+            }
+        }
+    }
+    """
+
+    data = executar_query(query)
+
+    print("Conexão estabelecida com sucesso!")
+    print(data)
+
+
+def buscar_produtos(keyword: str, limit: int = 5, sort_type: int = 5) -> list[dict]:
+    query = """
+    {
+        productOfferV2(
+            keyword: "celular",
+            listType: 1,
+            sortType: 5,
+            page: 1,
+            limit: 5
+        ) {
+            nodes {
+                itemId
+                productName
+                offerLink
+                commissionRate
+            }
+            pageInfo {
+                page
+                limit
+                hasNextPage
+            }
+        }
+    }
+    """
+
+    data = executar_query(query)
+    return data["productOfferV2"]["nodes"]
+
+# APRESENTAÇÃO #
+def exibir_produtos(produtos: list[dict]) -> None:
+
+    if not produtos:
+        print("Nenhum produto encontrado.")
+        return
+
+    for indice, produto in enumerate(produtos, start=1):
+
+        print(f"\n{'=' * 60}")
+        print(f"PRODUTO {indice}")
+        print(f"{'=' * 60}")
+
+        print(f"ID:         {produto.get('itemId', 'Não informado')}")
+        print(f"Nome:       {produto.get('productName', 'Não informado')}")
+        print(f"Comissão:   {produto.get('commissionRate', 'Não informado')}")
+        print(f"Link:       {produto.get('offerLink', 'Não informado')}")
 
 # MAIN #
 def main() -> None:
-    testar_conexao()
+    try:
+        testar_conexao()
 
-if __name__ == '__main__':
+        produtos = buscar_produtos(
+            keyword="notebook",
+            limit=5,
+            sort_type=2,
+        )
+
+        exibir_produtos(produtos)
+
+    except requests.exceptions.RequestException as erro:
+        print(f"Erro na comunicação HTTP: {erro}")
+
+    except (RuntimeError, KeyError) as erro:
+        print(f"Erro na aplicação: {erro}")
+
+if __name__ == "__main__":
     main()
