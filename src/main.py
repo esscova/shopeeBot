@@ -14,6 +14,8 @@ from rich.text import Text
 from rich.columns import Columns
 from rich import box
 
+from decimal import Decimal
+
 # CONFIGURAÇÕES #
 load_dotenv()
 console = Console()
@@ -126,8 +128,12 @@ def buscar_produtos(
             nodes {
                 itemId
                 productName
-                offerLink
+                priceMin
+                priceMax
                 commissionRate
+                sales
+                ratingStar
+                offerLink
             }
             pageInfo {
                 page
@@ -151,6 +157,20 @@ def buscar_produtos(
 
 
 # APRESENTAÇÃO #
+def formatar_preco(valor) -> str:
+    if valor is None:
+        return "Não informado"
+
+    preco = f"{Decimal(str(valor)):,.2f}"
+
+    preco = (
+        preco.replace(",", "X")
+        .replace(".", ",")
+        .replace("X", ".")
+    )
+
+    return f"R$ {preco}"
+
 def exibir_produtos(produtos: list[dict]) -> None:
 
     if not produtos:
@@ -173,14 +193,36 @@ def exibir_produtos(produtos: list[dict]) -> None:
     )
 
     tabela.add_column("#", justify="center", style="dim", width=4)
-    tabela.add_column("Produto", min_width=30, ratio=4)
-    tabela.add_column("Comissão", justify="right", style="green")
+    tabela.add_column("Produto", min_width=25, ratio=4)
+    tabela.add_column("Preço", justify="right")
+    tabela.add_column("Comissão", justify="right")
+    tabela.add_column("Vendas", justify="right")
+    tabela.add_column("Avaliação", justify="center")
     tabela.add_column("Link", justify="center")
 
     for indice, produto in enumerate(produtos, start=1):
 
         nome = produto.get("productName", "Não informado")
-        comissao = float(produto.get("commissionRate", 0)) * 100
+
+        preco_min = produto.get("priceMin")
+        preco_max = produto.get("priceMax")
+
+        if preco_min is not None and preco_max is not None:
+            if Decimal(str(preco_min)) == Decimal(str(preco_max)):
+                preco = formatar_preco(preco_min)
+            else:
+                preco = (
+                    f"{formatar_preco(preco_min)} a "
+                    f"{formatar_preco(preco_max)}"
+                )
+        else:
+            preco = "Não informado"
+
+        comissao = float(produto.get("commissionRate") or 0) * 100
+
+        vendas = produto.get("sales", 0)
+        avaliacao = produto.get("ratingStar")
+
         link = produto.get("offerLink")
 
         link_formatado = (
@@ -192,12 +234,15 @@ def exibir_produtos(produtos: list[dict]) -> None:
         tabela.add_row(
             str(indice),
             nome,
-            f"{comissao:.2f}%",
+            preco,
+            f"[green]{comissao:.2f}%[/green]",
+            str(vendas),
+            f"{float(avaliacao):.1f}" if avaliacao is not None else "N/D",
             link_formatado,
         )
 
     maior_comissao = max(
-        float(p.get("commissionRate", 0)) * 100
+        float(p.get("commissionRate") or 0) * 100
         for p in produtos
     )
 
@@ -228,7 +273,6 @@ def exibir_produtos(produtos: list[dict]) -> None:
     console.print(resumo)
     console.print(tabela)
     console.print()
-
 
 # MAIN #
 def main() -> None:
