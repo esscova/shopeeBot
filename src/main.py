@@ -7,8 +7,16 @@ import json
 import requests
 from dotenv import load_dotenv
 
+from rich.console import Console
+from rich.table import Table
+from rich.panel import Panel
+from rich.text import Text
+from rich.columns import Columns
+from rich import box
+
 # CONFIGURAÇÕES #
 load_dotenv()
+console = Console()
 
 ENDPOINT = "https://open-api.affiliate.shopee.com.br/graphql"
 APP_ID = os.environ.get("SHOPEE_APP_ID")
@@ -146,19 +154,81 @@ def buscar_produtos(
 def exibir_produtos(produtos: list[dict]) -> None:
 
     if not produtos:
-        print("Nenhum produto encontrado.")
+        console.print(
+            Panel(
+                "[yellow]Nenhum produto encontrado.[/yellow]",
+                title="SHOPEEBOT",
+                border_style="yellow",
+            )
+        )
         return
+
+    tabela = Table(
+        title="OFERTAS ENCONTRADAS",
+        box=box.ROUNDED,
+        header_style="bold cyan",
+        border_style="bright_black",
+        show_lines=True,
+        expand=True,
+    )
+
+    tabela.add_column("#", justify="center", style="dim", width=4)
+    tabela.add_column("Produto", min_width=30, ratio=4)
+    tabela.add_column("Comissão", justify="right", style="green")
+    tabela.add_column("Link", justify="center")
 
     for indice, produto in enumerate(produtos, start=1):
 
-        print(f"\n{'=' * 60}")
-        print(f"PRODUTO {indice}")
-        print(f"{'=' * 60}")
+        nome = produto.get("productName", "Não informado")
+        comissao = float(produto.get("commissionRate", 0)) * 100
+        link = produto.get("offerLink")
 
-        print(f"ID:         {produto.get('itemId', 'Não informado')}")
-        print(f"Nome:       {produto.get('productName', 'Não informado')}")
-        print(f"Comissão:   {produto.get('commissionRate', 'Não informado')}")
-        print(f"Link:       {produto.get('offerLink', 'Não informado')}")
+        link_formatado = (
+            f"[link={link}]Abrir[/link]"
+            if link
+            else "[dim]Indisponível[/dim]"
+        )
+
+        tabela.add_row(
+            str(indice),
+            nome,
+            f"{comissao:.2f}%",
+            link_formatado,
+        )
+
+    maior_comissao = max(
+        float(p.get("commissionRate", 0)) * 100
+        for p in produtos
+    )
+
+    resumo = Columns(
+        [
+            Panel(
+                f"[bold cyan]{len(produtos)}[/bold cyan]",
+                title="Produtos",
+                border_style="bright_black",
+            ),
+            Panel(
+                f"[bold green]{maior_comissao:.2f}%[/bold green]",
+                title="Maior comissão",
+                border_style="bright_black",
+            ),
+        ],
+        equal=True,
+    )
+
+    cabecalho = Panel(
+        Text("SHOPEEBOT", justify="center", style="bold white"),
+        subtitle="Monitor de ofertas Shopee",
+        border_style="cyan",
+    )
+
+    console.print()
+    console.print(cabecalho)
+    console.print(resumo)
+    console.print(tabela)
+    console.print()
+
 
 # MAIN #
 def main() -> None:
