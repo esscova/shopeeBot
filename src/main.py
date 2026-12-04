@@ -94,15 +94,26 @@ def testar_conexao() -> None:
     print(data)
 
 
-def buscar_produtos(keyword: str, limit: int = 5, sort_type: int = 5) -> list[dict]:
+
+def buscar_produtos(
+    keyword: str,
+    limit: int = 5,
+    sort_type: int = 2,
+    page: int = 1,
+) -> list[dict]:
+
     query = """
-    {
+    query BuscarProdutos(
+        $keyword: String,
+        $sortType: Int,
+        $page: Int,
+        $limit: Int
+    ) {
         productOfferV2(
-            keyword: "celular",
-            listType: 1,
-            sortType: 5,
-            page: 1,
-            limit: 5
+            keyword: $keyword,
+            sortType: $sortType,
+            page: $page,
+            limit: $limit
         ) {
             nodes {
                 itemId
@@ -119,8 +130,17 @@ def buscar_produtos(keyword: str, limit: int = 5, sort_type: int = 5) -> list[di
     }
     """
 
-    data = executar_query(query)
+    variables = {
+        "keyword": keyword,
+        "sortType": sort_type,
+        "page": page,
+        "limit": limit,
+    }
+
+    data = executar_query(query, variables)
+
     return data["productOfferV2"]["nodes"]
+
 
 # APRESENTAÇÃO #
 def exibir_produtos(produtos: list[dict]) -> None:
